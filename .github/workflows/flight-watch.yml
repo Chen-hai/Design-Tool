@@ -24,10 +24,11 @@ jobs:
           python-version: "3.12"
 
       - name: 安装依赖
-        run: pip install --quiet "fast-flights<3" requests pyyaml typing_extensions
+        run: pip install --quiet requests pyyaml
 
       - name: 查询机票价格并推送
         env:
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
         run: python scripts/flight_watch.py
 
