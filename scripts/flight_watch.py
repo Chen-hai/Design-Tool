@@ -14,6 +14,7 @@ CFG_PATH = "flight-watch.yml"
 CSV_PATH = "data/flight-prices.csv"
 API = "https://serpapi.com/search.json"
 FENCE = chr(96) * 3
+NL = chr(10)
 
 
 def log(*a):
@@ -58,7 +59,9 @@ def fmt_dur(minutes):
         m = int(minutes)
     except Exception:
         return str(minutes or "")
-    return "{0}小时{1}分".format(m // 60, m % 60) if m >= 60 else "{0}分钟".format(m)
+    if m >= 60:
+        return "{0}小时{1}分".format(m // 60, m % 60)
+    return "{0}分钟".format(m)
 
 
 def collect(data):
@@ -75,7 +78,7 @@ def collect(data):
             rows.append({
                 "price": price,
                 "price_text": ("¥" + format(price, ",")) if isinstance(price, (int, float)) else "",
-                "airline": str((first.get("airline") or "")).strip(),
+                "airline": str(first.get("airline") or "").strip(),
                 "dep": str((first.get("departure_airport") or {}).get("time") or ""),
                 "arr": str((last.get("arrival_airport") or {}).get("time") or ""),
                 "dur": fmt_dur(it.get("total_duration")),
@@ -88,25 +91,20 @@ def collect(data):
 def build_msg(origin, dest, day, rows, note="", link=""):
     head = "✈️ " + day + "  " + origin + " → " + dest
     if not rows:
-        body = head + "
-
-今天没抓到价格" + ("（" + note + "）" if note else "")
+        body = head + NL + NL + "今天没抓到价格" + ("（" + note + "）" if note else "")
     else:
         low = rows[0]
-        out = [head, "",
-               "最低价：{0}  {1}  {2}→{3}  {4}  {5}".format(
-                   low["price_text"], low["airline"], low["dep"], low["arr"], low["dur"], low["stops"]).rstrip(), ""]
+        out = [head, "", "最低价：{0}  {1}  {2}→{3}  {4}  {5}".format(
+            low["price_text"], low["airline"], low["dep"], low["arr"], low["dur"], low["stops"]).rstrip(), ""]
         for x in rows[1:4]:
             out.append("· {0}  {1}  {2}→{3}  {4}".format(
                 x["price_text"], x["airline"], x["dep"], x["arr"], x["dur"]).rstrip())
-        body = "
-".join(out)
+        body = NL.join(out)
     tail = ["", "数据源：Google Flights（SerpApi）",
             "查询时间：" + datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")]
     if link:
         tail.append("查看原页面：" + link)
-    return body + "
-".join(tail)
+    return body + NL.join(tail)
 
 
 def push_feishu(text):
@@ -125,10 +123,7 @@ def write_summary(text):
     p = os.environ.get("GITHUB_STEP_SUMMARY")
     if p:
         with open(p, "a", encoding="utf-8") as f:
-            f.write(FENCE + "
-" + text + "
-" + FENCE + "
-")
+            f.write(FENCE + NL + text + NL + FENCE + NL)
 
 
 def save_csv(origin, dest, day, rows):
@@ -151,7 +146,7 @@ def main():
     key = (os.environ.get("SERPAPI_KEY") or "").strip()
     if not key:
         log("[SKIP] 还没有配置 SERPAPI_KEY，本次跳过。去 serpapi.com 注册后把 Key 加到仓库 Secrets 即可。")
-        write_summary("还没有配置 SERPAPI_KEY，本次跳过。")
+        write_summary("还没有配置 SERPAPI_KEY，本次跳过（配置后即可正常查询）。")
         return
     cfg, origin, dest, day = load_cfg()
     rows = []
