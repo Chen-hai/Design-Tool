@@ -41,8 +41,33 @@ def call_get_flights(kw):
         return get_flights(**kw)
 
 
+def patch_primp():
+    try:
+        import primp
+    except Exception as e:
+        log('[INFO] 没装 primp：' + str(e))
+        return
+    log('[INFO] primp 版本：' + str(getattr(primp, '__version__', '?')))
+    orig = primp.Client
+
+    class _Client:
+        def __init__(self, *a, **kw):
+            kw.pop('impersonate', None)
+            self._inner = orig(*a, **kw)
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+    primp.Client = _Client
+    for name, mod in list(sys.modules.items()):
+        if name.startswith('fast_flights') and getattr(mod, 'Client', None) is orig:
+            setattr(mod, 'Client', _Client)
+
+
 def query(origin, dest, day, retries=3):
+    patch_primp()
     from fast_flights import FlightData, Passengers
+    log('[INFO] fast_flights 版本：' + str(getattr(__import__('fast_flights'), '__version__', '?')))
 
     try:
         pax = Passengers(adults=1)
